@@ -137,12 +137,12 @@ module OpenSandbox
     # @param body [Hash, nil] request body
     # @param headers [Hash] additional headers
     # @return [HTTParty::Response] raw response
-    def proxy(sandbox_id, port:, method: :get, path: "/", body: nil, headers: {})
-      proxy_path = path == "/" || path.empty? \
-        ? "/v1/sandboxes/#{sandbox_id}/proxy/#{port}" \
-        : "/v1/sandboxes/#{sandbox_id}/proxy/#{port}/#{path.delete_prefix('/')}"
+    def proxy(sandbox_id, port:, method: :get, path: "/", body: nil, headers: {}, raw_body: nil)
+      @http.proxy(method, proxy_path(sandbox_id, port, path), body: body, headers: headers, raw_body: raw_body)
+    end
 
-      @http.proxy(method, proxy_path, body: body, headers: headers)
+    def proxy_stream(sandbox_id, port:, method: :get, path: "/", body: nil, headers: {}, raw_body: nil, &block)
+      @http.proxy_stream(method, proxy_path(sandbox_id, port, path), body: body, headers: headers, raw_body: raw_body, &block)
     end
 
     # ── Diagnostics ─────────────────────────────────────────────────────────
@@ -219,6 +219,12 @@ module OpenSandbox
     end
 
     private
+
+    def proxy_path(sandbox_id, port, path)
+      path == "/" || path.empty? \
+        ? "/v1/sandboxes/#{sandbox_id}/proxy/#{port}" \
+        : "/v1/sandboxes/#{sandbox_id}/proxy/#{port}/#{path.delete_prefix('/')}"
+    end
 
     def build_image_spec(image, auth)
       spec = { "uri" => image }
