@@ -2,6 +2,8 @@
 
 require "json"
 require "httparty"
+require "net/http"
+require "uri"
 
 module OpenSandbox
   # Low-level HTTP client for the OpenSandbox API.
@@ -38,13 +40,18 @@ module OpenSandbox
 
     # Proxy raw HTTP request to sandbox internal service
     # Returns the raw HTTParty response
-    def proxy(method, path, body: nil, headers: {})
-      request(method, path, body: body, headers: headers, raw: true)
+    def proxy(method, path, body: nil, headers: {}, raw_body: nil)
+      request(method, path, body: body, headers: headers, raw: true, raw_body: raw_body)
+    end
+
+    # Stream raw HTTP response body chunks. Intended for SSE/JSONL execd proxy endpoints.
+    def proxy_stream(method, path, body: nil, headers: {}, raw_body: nil, &block)
+      stream_request(method, path, body: body, headers: headers, raw_body: raw_body, &block)
     end
 
     private
 
-    def request(method, path, query: {}, body: nil, headers: {}, raw: false)
+    def request(method, path, query: {}, body: nil, headers: {}, raw: false, raw_body: nil)
       url = "#{base_url}#{path}"
       options = {
         timeout:      timeout,
@@ -53,7 +60,9 @@ module OpenSandbox
       }
       options[:query] = query if query && !query.empty?
 
-      if body
+      if raw_body
+        options[:body] = raw_body
+      elsif body
         options[:body]    = body.to_json
         options[:headers] = (options[:headers] || {}).merge("Content-Type" => "application/json")
       end
@@ -72,6 +81,49 @@ module OpenSandbox
       headers = { "Accept" => "application/json" }
       headers["OPEN-SANDBOX-API-KEY"] = api_key if api_key && !api_key.empty?
       headers.merge(extra)
+    end
+
+    def stream_request(method, path, body: nil, headers: {}, raw_body: nil)
+      uri = URI("#{base_url}#{path}")
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.use_ssl = uri.scheme == "https"
+      http.open_timeout = DEFAULT_OPEN_TIMEOUT
+      http.read_timeout = timeout
+
+      request_class = case method.to_sym
+      when :get then Net::HTTP::Get
+      when :post then Net::HTTP::Post
+      when :put then Net::HTTP::Put
+      when :delete then Net::HTTP::Delete
+      else
+        raise InvalidRequestError, "Unsupported streaming method: #{method}"
+      end
+
+      req = request_class.new(uri)
+      build_headers(headers).each { |key, value| req[key] = value }
+
+      if raw_body
+        req.body = raw_body
+      elsif body
+        req.body = body.to_json
+        req["Content-Type"] ||= "application/json"
+      end
+
+      http.request(req) do |response|
+        unless response.code.to_i.between?(200, 299)
+          error_body = +""
+          response.read_body { |chunk| error_body << chunk }
+          raise Error, "Unexpected status #{response.code}: #{error_body}"
+        end
+
+        response.read_body do |chunk|
+          yield chunk.force_encoding("UTF-8")
+        end
+      end
+    rescue ::Net::OpenTimeout, ::Net::ReadTimeout => e
+      raise ConnectionError, "Request timed out: #{e.message}"
+    rescue ::SocketError, ::Errno::ECONNREFUSED => e
+      raise ConnectionError, "Cannot connect to sandbox server at #{base_url}: #{e.message}"
     end
 
     def handle_response(response)
