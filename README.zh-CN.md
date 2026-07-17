@@ -87,7 +87,9 @@ end
 ```ruby
 # Python
 result = OpenSandbox::Runner.python("print(2 ** 10)")
-result.output    # => "1024\n"
+result.output    # => "1024\n"（纯 stdout）
+result.stderr    # => ""
+result.exit_code # => 0
 result.success?  # => true
 result.elapsed   # => 3.14
 
@@ -104,6 +106,10 @@ result = OpenSandbox::Runner.call(
   timeout: 60
 )
 ```
+
+命令通过沙箱内的 **execd** 守护进程执行（而非作为容器 entrypoint），因此 `output`/`stderr`
+是命令的纯净输出流 —— 不含守护进程启动 banner 和日志时间戳 —— 且 `exit_code` 反映真实退出码
+（`success?` 即 `exit_code.zero?`）。这与 Python SDK 的 `sandbox.commands.run` 行为一致。
 
 运行完成后（包括出错时）沙箱会自动删除。
 `Runner` 使用 `OpenSandbox.logger` — 在初始化文件中设置为 `Rails.logger` 可获得结构化日志。
