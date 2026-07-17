@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Changed
+- `Runner` now executes the command through the in-sandbox execd daemon instead of
+  running it as the container entrypoint and scraping container logs. `output`/`stderr`
+  are now the command's pure streams (no daemon banner or log timestamps), and the
+  sandbox is waited to `Running` rather than `Terminated`. Mirrors the Python SDK's
+  `sandbox.commands.run`.
+
+### Added
+- `Runner::Result` now includes `stderr` and `exit_code`; `success?` reflects a
+  zero exit code instead of merely "no exception raised".
+
 ## [0.1.0] - 2026-04-29
 
 ### Added

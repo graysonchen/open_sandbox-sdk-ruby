@@ -88,7 +88,9 @@ end
 ```ruby
 # Python
 result = OpenSandbox::Runner.python("print(2 ** 10)")
-result.output    # => "1024\n"
+result.output    # => "1024\n" (pure stdout)
+result.stderr    # => ""
+result.exit_code # => 0
 result.success?  # => true
 result.elapsed   # => 3.14
 
@@ -105,6 +107,11 @@ result = OpenSandbox::Runner.call(
   timeout: 60
 )
 ```
+
+The command runs through the in-sandbox **execd** daemon (not as the container
+entrypoint), so `output`/`stderr` are the command's pure streams — no daemon
+startup banner or log timestamps — and `exit_code` reflects the real exit status
+(`success?` is `exit_code.zero?`). This matches the Python SDK's `sandbox.commands.run`.
 
 The sandbox is always deleted after the run (even on error).
 `Runner` uses `OpenSandbox.logger` — set it to `Rails.logger` in your initializer to get structured logs.
